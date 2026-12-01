@@ -55,6 +55,7 @@
 #include "gatt_counter.h"
 #include "btstack.h"
 #include "ble/gatt-service/battery_service_server.h"
+#include "temp_sense.h"
 
 #define HEARTBEAT_PERIOD_MS 1000
 
@@ -221,6 +222,24 @@ static uint16_t att_read_callback(hci_con_handle_t connection_handle, uint16_t a
     if (att_handle == ATT_CHARACTERISTIC_0000FF11_0000_1000_8000_00805F9B34FB_01_VALUE_HANDLE){
         return att_read_callback_handle_blob((const uint8_t *)counter_string, counter_string_len, offset, buffer, buffer_size);
     }
+    if (att_handle == ATT_CHARACTERISTIC_ORG_BLUETOOTH_CHARACTERISTIC_TEMPERATURE_01_VALUE_HANDLE)
+    {
+        union {
+            uint32_t raw;
+            float deg_c;
+        } data;
+
+        // When called with a NULL buffer, the caller just needs the size that will be required
+        if (buffer == NULL)
+        {
+            return sizeof(data);
+        }
+
+        // Return the temperature as the full 32-bit IEEE-754 unscaled floating point value
+        data.deg_c = temperature_poll();
+        printf("Read temperature %f degrees celsius (0x%08X)\n", data.deg_c, data.raw);
+        return att_read_callback_handle_little_endian_32(data.raw, offset, buffer, buffer_size);
+    }
     return 0;
 }
 /* LISTING_END */
@@ -258,6 +277,9 @@ static int att_write_callback(hci_con_handle_t connection_handle, uint16_t att_h
 int btstack_main(void);
 int btstack_main(void)
 {
+    // Initialize the ADC for temperature-sensing use
+    temperature_setup();
+
     le_counter_setup();
 
     // turn on!
